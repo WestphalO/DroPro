@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>DroPro – Drohnen programmieren</title>
+  <meta name="claude:search" content="DroPro ist eine blockbasierte Programmierumgebung für Lerndrohnen im Stil von Scratch. Man setzt Flugbefehle als bunte Blöcke zusammen und lässt sie in einem 3D-Simulator oder an einer echten Tello-EDU-Drohne laufen. Mit Missionpads, Schwarmflug, Live-Video und Python-Ansicht.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230ea5e9'/%3E%3Cg fill='none' stroke='white' stroke-width='5'%3E%3Ccircle cx='18' cy='18' r='8'/%3E%3Ccircle cx='46' cy='18' r='8'/%3E%3Ccircle cx='18' cy='46' r='8'/%3E%3Ccircle cx='46' cy='46' r='8'/%3E%3Cpath d='M24 24l16 16M40 24L24 40'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/blockly/blockly_compressed.js"></script>
+  <script src="vendor/blockly/blocks_compressed.js"></script>
+  <script src="vendor/blockly/javascript_compressed.js"></script>
+  <script src="vendor/blockly/python_compressed.js"></script>
+  <script src="vendor/blockly/msg/de.js"></script>
+  <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/" } }</script>
+</head>
+<body>
+  <header class="top">
+    <button class="btn ghost homeBtn" data-go="home" title="Zum Startbildschirm">⌂</button>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" class="logo" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0ea5e9"/><g fill="none" stroke="#fff" stroke-width="5"><circle cx="18" cy="18" r="8"/><circle cx="46" cy="18" r="8"/><circle cx="18" cy="46" r="8"/><circle cx="46" cy="46" r="8"/><path d="M24 24l16 16M40 24L24 40"/></g></svg>
+      <div><div class="name">DroPro</div><div class="sub">Drohnen programmieren</div></div>
+    </div>
+
+    <div class="seg" id="mode" role="tablist" aria-label="Modus">
+      <button data-mode="sim" class="on">🖥 Simulator</button>
+      <button data-mode="real">🚁 Echte Drohne</button>
+    </div>
+    <button class="badge" id="conn" data-go="connect" title="Verbindung ändern">Simulator bereit</button>
+
+    <div class="spacer"></div>
+
+    <div class="actions">
+      <button class="btn go" id="run" title="Programm starten">▶ Start</button>
+      <button class="btn stop" id="stop" title="Programm anhalten (Esc)" disabled>■ Stopp</button>
+      <button class="btn land" id="landAll" title="Alle Drohnen landen">🛬 Landen</button>
+      <button class="btn danger" id="estop" title="Motoren sofort aus – Drohne fällt!">⛔ Notaus</button>
+    </div>
+
+    <div class="menu">
+      <button class="btn ghost" id="menuBtn" aria-haspopup="true">☰ Datei</button>
+      <div class="dropdown" id="menu" hidden>
+        <button data-act="new">📄 Neues Programm</button>
+        <button data-act="open">📂 Öffnen …</button>
+        <button data-act="save">💾 Speichern</button>
+        <hr>
+        <div class="dd-label">Beispiele</div>
+        <div id="exampleList"></div>
+        <hr>
+        <button data-act="about">ℹ️ Über DroPro</button>
+      </div>
+      <input type="file" id="fileInput" accept=".json,.dropro" hidden>
+    </div>
+  </header>
+
+  <main>
+    <section id="blocklyArea"><div id="blocklyDiv"></div></section>
+    <div class="splitter" id="splitter" title="Breite ändern"></div>
+    <aside id="side">
+      <div class="viewTabs">
+        <button data-view="sim" class="on">3D-Simulator</button>
+        <button data-view="cam">📹 Kamera</button>
+        <div class="spacer"></div>
+        <span class="simOnly">
+          <label class="mini">Tempo <select id="timeScale"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+          <button class="mini" id="pipToggle" title="Drohnenkamera ein/aus">👁</button>
+          <button class="mini" id="viewReset" title="Ansicht zurücksetzen">🎯</button>
+          <button class="mini" id="simReset" title="Simulator zurücksetzen">↺ Zurücksetzen</button>
+        </span>
+      </div>
+      <div class="view" id="simView"></div>
+      <div class="view" id="camView" hidden>
+        <canvas id="videoCanvas" width="960" height="720"></canvas>
+        <div class="videoMsg" id="videoMsg">Video ist aus. Wechsle zu „Echte Drohne“ und drücke „Video starten“.</div>
+        <div class="videoBar"><button class="btn small" id="videoBtn">▶ Video starten</button><button class="btn small ghost" id="snapBtn">📸 Foto</button></div>
+      </div>
+
+      <div class="telemetry" id="telemetry">
+        <div class="tile"><span>Akku</span><b id="tBat">–</b><i class="bar"><i id="tBatBar"></i></i></div>
+        <div class="tile"><span>Höhe</span><b id="tH">–</b></div>
+        <div class="tile"><span>Flugzeit</span><b id="tTime">–</b></div>
+        <div class="tile"><span>Drehung</span><b id="tYaw">–</b></div>
+        <div class="tile"><span>Temperatur</span><b id="tTemp">–</b></div>
+        <div class="tile"><span>Missionpad</span><b id="tPad">–</b></div>
+      </div>
+
+      <div class="panelTabs">
+        <button data-panel="log" class="on">Protokoll</button>
+        <button data-panel="py">Python-Code</button>
+        <button class="libOpen">🖼 Mediathek <span class="libCount"></span></button>
+      </div>
+      <div class="panel" id="p-log"><div id="log"></div></div>
+      <div class="panel" id="p-py" hidden>
+        <div class="pyHead">So sieht dein Programm in Python aus (Bibliothek <code>djitellopy</code>). <button class="btn small ghost" id="copyPy">Kopieren</button></div>
+        <pre id="pyCode"></pre>
+      </div>
+      <footer class="legal">Funktioniert mit Tello EDU. Kein offizielles Produkt von DJI oder Ryze. · <a href="#" class="aboutLink">Info &amp; Lizenzen</a></footer>
+    </aside>
+  </main>
+
+
+  <!-- ================= Startbildschirm ================= -->
+  <section class="screen home" id="home">
+    <div class="homeInner">
+      <div class="homeBrand">
+        <svg viewBox="0 0 64 64" class="bigLogo" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0ea5e9"/><g fill="none" stroke="#fff" stroke-width="5"><circle cx="18" cy="18" r="8"/><circle cx="46" cy="18" r="8"/><circle cx="18" cy="46" r="8"/><circle cx="46" cy="46" r="8"/><path d="M24 24l16 16M40 24L24 40"/></g></svg>
+        <h1>DroPro</h1>
+        <p class="tag">Drohnen programmieren</p>
+      </div>
+      <div class="homeGrid">
+        <button class="homeCard c-connect" data-go="connect"><span class="ico">🔌</span><b>Verbinden</b><small id="homeConn">Simulator ist bereit</small></button>
+        <button class="homeCard c-fly" data-go="fly"><span class="ico">🕹️</span><b>Fliegen</b><small>Mit Joysticks selbst steuern</small></button>
+        <button class="homeCard c-code" data-go="editor"><span class="ico">🧩</span><b>Programmieren</b><small>Mit Blöcken Flüge planen</small></button>
+        <button class="homeCard c-help" data-go="help"><span class="ico">📖</span><b>Anleitung</b><small>Schritt für Schritt erklärt</small></button>
+      </div>
+      <button class="libOpen homeLib">🖼 Mediathek: deine Fotos und Videos <span class="libCount"></span></button>
+      <p class="legalHome">Funktioniert mit Tello EDU. Kein offizielles Produkt von DJI oder Ryze. · <a href="#" class="aboutLink">Info &amp; Lizenzen</a></p>
+    </div>
+  </section>
+
+  <!-- ================= Verbinden ================= -->
+  <section class="screen sub" id="connect" hidden>
+    <div class="subHead"><button class="btn ghost" data-go="home">← Start</button><h2>🔌 Verbinden</h2></div>
+    <div class="subBody narrow">
+      <p class="lead">Womit möchtest du fliegen?</p>
+      <div class="choice">
+        <button class="choiceCard" data-choose="sim"><span class="ico">🖥</span><b>Simulator</b><small>Üben ohne Drohne, direkt hier am Bildschirm</small></button>
+        <button class="choiceCard" data-choose="real"><span class="ico">🚁</span><b>Echte Drohne</b><small>Tello EDU über WLAN</small></button>
+      </div>
+      <div id="realSetup" hidden>
+        <ol class="steps">
+          <li>Drohne einschalten und warten, bis die Lampe gelb blinkt.</li>
+          <li>Diesen Rechner mit dem WLAN der Drohne verbinden (Name beginnt mit <b>TELLO-</b> oder <b>RMTT-</b>).</li>
+          <li>Auf <b>Verbinden</b> drücken.</li>
+        </ol>
+        <div class="form">
+          <p class="hint" id="bridgeHint"></p>
+          <label>Drohnen (eine IP-Adresse pro Zeile, Zeile 1 = Drohne 1)
+            <textarea id="droneIps" rows="3" spellcheck="false">192.168.10.1</textarea></label>
+          <button class="btn big" id="connectBtn">🔌 Verbinden</button>
+          <details>
+            <summary>Schwarm: Tello EDU mit dem Schul-WLAN verbinden</summary>
+            <p class="hint">Für mehrere Drohnen gleichzeitig verbindet sich jede Tello EDU mit einem WLAN-Router. Dazu die Drohne zuerst einzeln verbinden (Standard-IP 192.168.10.1), dann hier Netzwerkname und Passwort eintragen. Die Drohne startet neu und bekommt im Router eine eigene IP-Adresse; die trägst du oben ein. Zurück in den Einzelmodus: Einschaltknopf 5 Sekunden drücken.</p>
+            <label>WLAN-Name (ohne Leerzeichen) <input id="apSsid" autocomplete="off"></label>
+            <label>WLAN-Passwort <input id="apPass" type="password" autocomplete="off"></label>
+            <button class="btn small ghost" id="apBtn">📶 Drohne 1 mit Router verbinden</button>
+          </details>
+        </div>
+      </div>
+      <div class="connState" id="connState"></div>
+      <div class="nextRow"><button class="btn big c-fly" data-go="fly">🕹️ Fliegen</button><button class="btn big c-code" data-go="editor">🧩 Programmieren</button></div>
+    </div>
+  </section>
+
+  <!-- ================= Fliegen ================= -->
+  <section class="screen sub" id="fly" hidden>
+    <div class="subHead">
+      <button class="btn ghost" data-go="home">← Start</button><h2>🕹️ Fliegen</h2>
+      <label class="mini">Drohne <select id="flyDrone"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+      <label class="mini">Tempo <input type="range" id="flySpeed" min="20" max="100" value="50"> <span id="flySpeedVal">50 %</span></label>
+      <div class="spacer"></div>
+      <span class="flyTele" id="flyTele"></span>
+      <button class="btn ghost libOpen">🖼 Mediathek <span class="libCount"></span></button>
+    </div>
+    <div class="flyStage" id="flyStage">
+      <div class="recBadge" id="recBadge" hidden>● REC <span id="recTime">0:00</span></div>
+      <button class="lastShot libOpen" id="lastShot" hidden title="In der Mediathek ansehen"><img alt=""><span>▶</span></button>
+    </div>
+    <div class="flyControls">
+      <div class="stickBox"><div class="stick" id="stickL"><div class="knob"></div></div><small>↑↓ hoch/runter · ↺↻ drehen<br><kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd></small></div>
+      <div class="flyButtons">
+        <div class="row"><button class="btn big go" id="flyTakeoff">🛫 Abheben</button><button class="btn big land" id="flyLand">🛬 Landen</button></div>
+        <div class="row"><button class="btn ghost" data-flip="f">🤸 Salto vor</button><button class="btn ghost" data-flip="b">Salto zurück</button><button class="btn ghost" data-flip="l">Salto links</button><button class="btn ghost" data-flip="r">Salto rechts</button></div>
+        <div class="row"><button class="btn ghost" id="flyPhoto">📸 Foto</button><button class="btn ghost" id="flyRec">⏺ Video aufnehmen</button><button class="btn ghost" id="flyVideo">📹 Video</button><button class="btn ghost" id="flyReset">↺ Simulator zurücksetzen</button><button class="btn danger" id="flyEstop">⛔ Notaus</button></div>
+      </div>
+      <div class="stickBox"><div class="stick" id="stickR"><div class="knob"></div></div><small>vor/zurück · links/rechts<br><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></small></div>
+    </div>
+  </section>
+
+  <!-- ================= Anleitung ================= -->
+  <section class="screen sub" id="help" hidden>
+    <div class="subHead"><button class="btn ghost" data-go="home">← Start</button><h2>📖 Anleitung</h2></div>
+    <div class="subBody narrow helpText" id="helpText">
+      <nav class="helpNav">
+        <a href="#h-sicher">Sicherheit</a><a href="#h-verbinden">Verbinden</a><a href="#h-fliegen">Fliegen</a><a href="#h-prog">Programmieren</a><a href="#h-bloecke">Blöcke</a><a href="#h-media">Mediathek</a><a href="#h-pads">Missionpads</a><a href="#h-schwarm">Schwarm</a><a href="#h-probleme">Probleme</a><a href="#h-lehrkraefte">Für Lehrkräfte</a>
+      </nav>
+
+      <h3 id="h-start">So geht's in drei Schritten</h3>
+      <div class="howto">
+        <div><span>1</span><b>Verbinden</b><p>Simulator wählen oder die echte Drohne per WLAN verbinden.</p></div>
+        <div><span>2</span><b>Fliegen</b><p>Mit den Joysticks ausprobieren, wie sich die Drohne bewegt.</p></div>
+        <div><span>3</span><b>Programmieren</b><p>Blöcke zusammenstecken und auf ▶ Start drücken.</p></div>
+      </div>
+
+      <h3 id="h-sicher">⚠️ Sicherheit zuerst</h3>
+      <ul>
+        <li>Nur in Räumen fliegen, in denen mindestens 2 Meter Platz rundherum ist.</li>
+        <li>Niemand steht unter oder direkt neben der Drohne. Haare, Finger und Kabel weg von den Propellern.</li>
+        <li>Neue Programme immer erst im <b>Simulator</b> testen.</li>
+        <li><b>🛬 Landen</b> holt alle Drohnen sanft herunter. <b>⛔ Notaus</b> schaltet die Motoren sofort aus: Die Drohne fällt dann herunter. Nur im echten Notfall benutzen.</li>
+        <li>Die Drohne wird beim Fliegen warm. Akku nach dem Flug kurz abkühlen lassen.</li>
+      </ul>
+
+      <h3 id="h-verbinden">🔌 Verbinden</h3>
+      <p><b>Simulator:</b> Im Bereich „Verbinden“ auf <i>Simulator</i> tippen. Fertig, eine Drohne braucht man nicht.</p>
+      <p><b>Echte Drohne (Tello EDU):</b></p>
+      <ol>
+        <li>Drohne einschalten (Knopf an der Seite). Die Lampe blinkt gelb.</li>
+        <li>Den Rechner mit dem WLAN der Drohne verbinden. Es heißt <b>TELLO-</b> und dann ein paar Buchstaben.</li>
+        <li>In DroPro auf <i>Echte Drohne</i> und dann auf <b>Verbinden</b> drücken. Oben steht dann „1 von 1 Drohne verbunden“.</li>
+      </ol>
+      <p class="note">Damit die echte Drohne funktioniert, muss DroPro mit <code>start-windows.bat</code> bzw. <code>start-mac.command</code> gestartet worden sein (siehe „Für Lehrkräfte“).</p>
+
+      <h3 id="h-fliegen">🕹️ Fliegen</h3>
+      <p>Im Bereich „Fliegen“ steuerst du die Drohne selbst. Erst <b>Abheben</b> drücken, dann:</p>
+      <table class="keys">
+        <tr><th>Linker Joystick</th><td>nach oben / unten = steigen / sinken, nach links / rechts = drehen</td><td><kbd>W</kbd> <kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd></td></tr>
+        <tr><th>Rechter Joystick</th><td>nach oben / unten = vorwärts / rückwärts, links / rechts = seitlich fliegen</td><td><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></td></tr>
+        <tr><th>Leertaste</th><td>Abheben bzw. Landen</td><td><kbd>Leertaste</kbd></td></tr>
+      </table>
+      <p>Mit dem Regler <i>Tempo</i> stellst du ein, wie schnell die Drohne reagiert. Für den Anfang 30 bis 50 %.</p>
+
+      <h3 id="h-media">🖼 Mediathek: Fotos und Videos</h3>
+      <p>Beim Fliegen machst du mit <b>📸 Foto</b> ein Bild aus der Drohnenkamera. Mit <b>⏺ Video aufnehmen</b> startest und stoppst du eine Videoaufnahme. Auch der Block „📸 Foto aufnehmen“ speichert dorthin.</p>
+      <p>Alles landet sofort in der <b>Mediathek</b>. Die erreichst du oben rechts beim Fliegen, über das kleine Vorschaubild unten links, im Bereich Programmieren und auf dem Startbildschirm. Antippen zeigt das Bild oder Video groß, dort kannst du es auch herunterladen oder löschen.</p>
+      <p class="note">Läuft DroPro über die Startdatei, wird jedes Foto und Video zusätzlich im Ordner <b>DroPro-Medien</b> neben der Startdatei gespeichert. Der Knopf „📂 Ordner auf dem Rechner öffnen“ öffnet ihn direkt.</p>
+
+      <h3 id="h-prog">🧩 Programmieren</h3>
+      <ol>
+        <li>Links eine Farbe (Kategorie) antippen. Daneben erscheinen die Blöcke.</li>
+        <li>Blöcke in die Arbeitsfläche ziehen und untereinander einrasten lassen. Jedes Programm beginnt mit <b>▶ Wenn Start gedrückt</b>.</li>
+        <li>Zahlen in den weißen Feldern antippen und ändern.</li>
+        <li>Oben auf <b>▶ Start</b> drücken. Der Block, der gerade läuft, leuchtet auf.</li>
+        <li>Klappt etwas nicht, erscheint ein ⚠️ am Block mit einer Erklärung.</li>
+      </ol>
+      <p>Programme speichern: <b>☰ Datei → Speichern</b>. DroPro merkt sich außerdem automatisch dein letztes Programm. Fertige Beispiele findest du unter <b>☰ Datei → Beispiele</b>.</p>
+      <p>Unten rechts zeigt <b>Python-Code</b> dein Programm als echten Programmcode. So kann man später von Blöcken auf Python umsteigen.</p>
+
+      <h3 id="h-bloecke">Die wichtigsten Blöcke</h3>
+      <table class="blocks">
+        <tr><th class="k-flight">🛫 abheben / 🛬 landen</th><td>Startet auf etwa 80 cm Höhe bzw. landet.</td></tr>
+        <tr><th class="k-move">fliege … cm</th><td>vorwärts, rückwärts, links, rechts, hoch oder runter. Erlaubt sind 20 bis 500 cm.</td></tr>
+        <tr><th class="k-move">drehe … Grad</th><td>Dreht auf der Stelle, 1 bis 360 Grad. 90 Grad ist eine Vierteldrehung.</td></tr>
+        <tr><th class="k-move">setze Geschwindigkeit</th><td>10 bis 100 cm pro Sekunde.</td></tr>
+        <tr><th class="k-move">fliege zu x y z</th><td>Fliegt zu einem Punkt. <b>x</b> = nach vorne, <b>y</b> = nach links, <b>z</b> = nach oben (in cm, von der Drohne aus gesehen).</td></tr>
+        <tr><th class="k-trick">🤸 Salto</th><td>Überschlag. Geht nur, wenn der Akku über 50 % hat.</td></tr>
+        <tr><th class="k-sensor">Sensoren</th><td>Akku, Höhe, Abstand zum Boden, Flugzeit, Temperatur, Drehung. Passen in Rechen- und Vergleichsblöcke.</td></tr>
+        <tr><th class="k-control">wiederhole / falls / warte</th><td>Schleifen, Bedingungen und Pausen, wie bei Scratch.</td></tr>
+      </table>
+
+      <h3 id="h-pads">🟧 Missionpads</h3>
+      <p>Missionpads sind die nummerierten Karten, die bei der Tello EDU dabei sind. Die Drohne erkennt sie mit ihrer Kamera an der Unterseite.</p>
+      <ol>
+        <li>Am Anfang <b>Missionpad-Erkennung einschalten</b>.</li>
+        <li>Die Drohne muss zwischen etwa 30 cm und 120 cm hoch über dem Pad sein.</li>
+        <li>Mit <b>Missionpad … erkannt?</b> kannst du fragen, ob ein Pad unter der Drohne liegt, z. B. „wiederhole bis Missionpad 2 erkannt“.</li>
+        <li><b>fliege über Missionpad … zu x 0 y 0 z 80</b> bringt die Drohne genau 80 cm über das Pad.</li>
+      </ol>
+      <p>Im Simulator liegen die Pads 1 bis 4 vor dem Startfeld auf dem Boden.</p>
+
+      <h3 id="h-schwarm">🚁🚁 Schwarm</h3>
+      <p>Mit mehreren Tello EDU kann man Formationen fliegen. Dafür verbinden sich alle Drohnen mit einem gemeinsamen WLAN-Router (Anleitung im Bereich „Verbinden“ unter <i>Schwarm</i>).</p>
+      <ul>
+        <li><b>mit Drohne 2</b>: Alle Blöcke darin gelten für Drohne 2.</li>
+        <li><b>gleichzeitig … und …</b>: Beide Teile laufen zur selben Zeit.</li>
+      </ul>
+      <p>Im Simulator stehen die Drohnen nebeneinander auf den grünen Startfeldern. Tipp: Abstand halten, sonst stoßen sie zusammen!</p>
+
+      <h3 id="h-probleme">🛠 Wenn etwas nicht klappt</h3>
+      <table class="trouble">
+        <tr><th>„Keine Drohne gefunden“</th><td>Ist der Rechner im WLAN der Drohne? Ist die Drohne an? Wurde DroPro mit der Startdatei geöffnet?</td></tr>
+        <tr><th>„Lagesensoren nicht bereit“</th><td>Drohne auf eine ebene, gut beleuchtete Fläche stellen und ein paar Sekunden warten.</td></tr>
+        <tr><th>Salto klappt nicht</th><td>Akku unter 50 %. Akku laden.</td></tr>
+        <tr><th>Drohne landet von allein</th><td>Akku fast leer oder die Drohne ist zu warm.</td></tr>
+        <tr><th>Drohne driftet weg</th><td>Raum heller machen; der Boden braucht ein Muster (keine glatte, einfarbige Fläche).</td></tr>
+        <tr><th>Kein Video</th><td>Das Video gibt es nur auf dem Rechner, auf dem DroPro gestartet wurde, und in Chrome, Edge oder Safari.</td></tr>
+      </table>
+
+      <h3 id="h-lehrkraefte">👩‍🏫 Für Lehrkräfte</h3>
+      <ol>
+        <li>Einmalig <b>Node.js</b> (LTS-Version) von nodejs.org installieren.</li>
+        <li>DroPro-Ordner entpacken und <code>start-windows.bat</code> (Windows) oder <code>start-mac.command</code> (Mac, beim ersten Mal Rechtsklick → Öffnen) starten. Das schwarze Fenster offen lassen.</li>
+        <li>Der Browser öffnet DroPro unter <code>http://localhost:8080</code>.</li>
+        <li><b>Tablets:</b> Das schwarze Fenster zeigt eine Netzwerkadresse (z. B. <code>http://192.168.1.20:8080</code>). Tablets im selben Netz öffnen diese Adresse im Browser.</li>
+        <li>Programme werden im Browser gespeichert und können als Datei weitergegeben werden.</li>
+      </ol>
+    </div>
+  </section>
+
+
+  <!-- ================= Mediathek ================= -->
+  <section class="library" id="library" hidden>
+    <div class="libPanel">
+      <div class="libHead">
+        <h2>🖼 Mediathek</h2>
+        <div class="seg" id="libFilter"><button data-f="all" class="on">Alle</button><button data-f="photo">Fotos</button><button data-f="video">Videos</button></div>
+        <div class="spacer"></div>
+        <button class="btn ghost small" id="libFolder" hidden>📂 Ordner auf dem Rechner öffnen</button>
+        <button class="btn ghost" id="libClose" aria-label="Schließen">✕</button>
+      </div>
+      <p class="hint libHint" id="libHint"></p>
+      <div class="libGrid" id="libGrid"></div>
+    </div>
+    <div class="viewer" id="viewer" hidden>
+      <div class="viewerBox">
+        <div class="viewerMedia" id="viewerMedia"></div>
+        <div class="viewerBar">
+          <span id="viewerInfo"></span><div class="spacer"></div>
+          <a class="btn small" id="viewerDl" download>⬇ Herunterladen</a>
+          <button class="btn small danger" id="viewerDel">🗑 Löschen</button>
+          <button class="btn small ghost" id="viewerClose">Schließen</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" hidden></div>
+  <dialog id="about">
+    <h2>DroPro – Drohnen programmieren</h2>
+    <p>Blockbasierte Programmierung für Tello-EDU-Drohnen, mit 3D-Simulator, Live-Video, Missionpads und Schwarm.</p>
+    <p>DroPro ist ein unabhängiges Projekt. Es funktioniert mit Tello EDU, ist aber kein offizielles Produkt von DJI oder Ryze Tech. Alle Marken gehören ihren jeweiligen Inhabern.</p>
+    <p><b>Verwendete freie Software:</b> <a href="vendor/blockly/LICENSE.txt" target="_blank">Blockly</a> (Apache-2.0, Google) · <a href="vendor/three/LICENSE.txt" target="_blank">three.js</a> (MIT)</p>
+    <p><b>Sicherheit:</b> Fliegt nur in geschlossenen Räumen mit genug Abstand zu Menschen. Der Notaus-Knopf schaltet die Motoren sofort aus.</p>
+    <form method="dialog"><button class="btn">Schließen</button></form>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
